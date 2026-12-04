@@ -25,7 +25,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from .const import ACTIONS, CONF_ENTITIES, CONF_KEY, CONF_SERVER
 
 _LOGGER = logging.getLogger(__name__)
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
