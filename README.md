@@ -2,6 +2,12 @@
 
 Schaltet ausgewählte Geräte aus Home Assistant im Tesla-Browser über [Beifahrer-Kino](https://beifahrerkino.de).
 
+[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Beifahrerkino&repository=beifahrerkino-homeassistant&category=integration)
+
+Nach dem Herunterladen und Neustart:
+
+[![Integration einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=beifahrerkino)
+
 ## Sicherheit
 
 - Home Assistant baut die Verbindung selbst nach draußen auf. Bei dir zu Hause muss nichts aus dem Internet erreichbar sein, kein Port, keine Freigabe.
@@ -11,6 +17,8 @@ Schaltet ausgewählte Geräte aus Home Assistant im Tesla-Browser über [Beifahr
 - Gekoppelt wird nur, wenn du es mit deinem angemeldeten Handy oder im Auto bestätigst.
 
 ## Installation über HACS
+
+Am einfachsten mit dem Knopf oben. Oder von Hand:
 
 1. HACS → oben rechts ⋮ → **Benutzerdefinierte Repositories**.
 2. Adresse dieses Repos einfügen, Typ **Integration**, hinzufügen.
