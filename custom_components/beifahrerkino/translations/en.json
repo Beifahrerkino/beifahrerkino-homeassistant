@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "pair": {
+        "title": "Connect to Beifahrer-Kino",
+        "description": "1. Scan this QR code with your phone (signed in to Beifahrer-Kino) and tap „Ja, verbinden“.\n\n{qr}\n\nOr in the car: app „Zuhause“ → Einrichtung → enter code **{code}**.\n\n2. Then press Submit here."
+      }
+    },
+    "error": {
+      "not_confirmed": "Not confirmed yet. Confirm on the phone or in the car first, then press Submit.",
+      "cannot_connect": "Beifahrer-Kino cannot be reached right now."
+    },
+    "abort": {
+      "already_configured": "Beifahrer-Kino is already set up.",
+      "cannot_connect": "Beifahrer-Kino cannot be reached right now.",
+      "expired": "The code has expired. Please start the setup again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Devices for the car",
+        "description": "The car only sees and switches what is ticked here. Gates, garages and locks need two taps in the car.",
+        "data": {
+          "entities": "Shared devices"
+        }
+      }
+    }
+  }
+}

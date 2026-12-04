@@ -1,0 +1,12 @@
+{
+  "domain": "beifahrerkino",
+  "name": "Beifahrer-Kino",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Beifahrerkino/beifahrerkino-homeassistant",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/Beifahrerkino/beifahrerkino-homeassistant/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

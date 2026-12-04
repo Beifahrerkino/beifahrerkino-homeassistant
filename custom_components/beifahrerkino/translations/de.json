@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "pair": {
+        "title": "Mit Beifahrer-Kino verbinden",
+        "description": "1. Diesen QR-Code mit dem Handy scannen (dort bei Beifahrer-Kino angemeldet) und „Ja, verbinden“ tippen.\n\n{qr}\n\nOder im Auto: App „Zuhause“ → Einrichtung → Code **{code}** eingeben.\n\n2. Danach hier auf „Absenden“ tippen."
+      }
+    },
+    "error": {
+      "not_confirmed": "Noch nicht bestätigt. Erst auf dem Handy oder im Auto bestätigen, dann „Absenden“.",
+      "cannot_connect": "Beifahrer-Kino ist gerade nicht erreichbar."
+    },
+    "abort": {
+      "already_configured": "Beifahrer-Kino ist schon eingerichtet.",
+      "cannot_connect": "Beifahrer-Kino ist gerade nicht erreichbar.",
+      "expired": "Der Code ist abgelaufen. Bitte die Einrichtung neu starten."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Geräte fürs Auto",
+        "description": "Nur was hier angekreuzt ist, sieht und schaltet das Auto. Tore, Garagen und Schlösser brauchen im Auto zwei Tipps.",
+        "data": {
+          "entities": "Freigegebene Geräte"
+        }
+      }
+    }
+  }
+}
