@@ -20,12 +20,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
-from .const import ACTIONS, CONF_ENTITIES, CONF_KEY, CONF_SERVER
+from .const import ACTIONS, CONF_ENTITIES, CONF_KEY, CONF_LABELS, CONF_SERVER
 
 _LOGGER = logging.getLogger(__name__)
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -33,6 +33,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = link
     entry.async_on_unload(entry.add_update_listener(_options_changed))
     entry.async_create_background_task(hass, link.run(), "beifahrerkino_link")
+    # a label given to (or taken from) a device or entity changes what the car sees, at once
+    for event in (er.EVENT_ENTITY_REGISTRY_UPDATED, dr.EVENT_DEVICE_REGISTRY_UPDATED):
+        entry.async_on_unload(hass.bus.async_listen(event, link.registry_changed))
     return True
 
 
@@ -55,10 +58,36 @@ class Link:
         self._stopped = False
         self._unsub = None
         self._calls: list[float] = []
+        self._sent: list[str] = []
+        self._later = None
 
     @property
     def allowed(self) -> list[str]:
-        return [e for e in self.entry.options.get(CONF_ENTITIES, []) if e.split(".")[0] in ACTIONS]
+        """The ticked entities plus every entity that carries (or whose device carries) a chosen label."""
+        ids = set(self.entry.options.get(CONF_ENTITIES, []))
+        labels = set(self.entry.options.get(CONF_LABELS, []))
+        if labels:
+            ents = er.async_get(self.hass)
+            devs = dr.async_get(self.hass)
+            for ent in ents.entities.values():
+                if ent.disabled_by or ent.hidden_by:
+                    continue
+                dev = devs.async_get(ent.device_id) if ent.device_id else None
+                if labels & set(ent.labels) or (dev and labels & set(dev.labels)):
+                    ids.add(ent.entity_id)
+        return sorted(e for e in ids if e.split(".")[0] in ACTIONS)
+
+    @callback
+    def registry_changed(self, _event: Event) -> None:
+        """Registry edits come in bursts: look once, a second later."""
+        if self._later:
+            self._later()
+        async def _check(_now: Any) -> None:
+            self._later = None
+            if self.allowed != self._sent:
+                await self.refresh()
+
+        self._later = async_call_later(self.hass, 1, _check)
 
     def _area(self, entity_id: str) -> str | None:
         ent = er.async_get(self.hass).async_get(entity_id)
@@ -107,7 +136,8 @@ class Link:
     async def refresh(self) -> None:
         """The ticked devices changed: tell the server, watch the new ones."""
         self._watch()
-        await self._send({"t": "entities", "entities": [self._describe(e) for e in self.allowed]})
+        self._sent = self.allowed
+        await self._send({"t": "entities", "entities": [self._describe(e) for e in self._sent]})
 
     async def _call(self, msg: dict[str, Any]) -> None:
         rid = msg.get("rid") if isinstance(msg.get("rid"), int) else None
@@ -152,11 +182,12 @@ class Link:
                     self.ws = ws
                     wait = 5
                     self._watch()
+                    self._sent = self.allowed
                     await self._send({
                         "t": "hello",
                         "v": VERSION,
                         "name": self.hass.config.location_name,
-                        "entities": [self._describe(e) for e in self.allowed],
+                        "entities": [self._describe(e) for e in self._sent],
                     })
                     _LOGGER.info("Beifahrer-Kino: verbunden")
                     async for msg in ws:
@@ -188,5 +219,8 @@ class Link:
         if self._unsub:
             self._unsub()
             self._unsub = None
+        if self._later:
+            self._later()
+            self._later = None
         if self.ws and not self.ws.closed:
             await self.ws.close()

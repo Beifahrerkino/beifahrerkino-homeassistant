@@ -6,6 +6,7 @@ CONF_SERVER = "server"
 CONF_KEY = "key"
 CONF_CODE = "code"
 CONF_ENTITIES = "entities"
+CONF_LABELS = "labels"
 
 # What the car may do per kind of device. The server checks the same list;
 # this side has the last word.

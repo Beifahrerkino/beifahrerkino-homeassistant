@@ -11,7 +11,7 @@ Nach dem Herunterladen und Neustart:
 ## Sicherheit
 
 - Home Assistant baut die Verbindung selbst nach draußen auf. Bei dir zu Hause muss nichts aus dem Internet erreichbar sein, kein Port, keine Freigabe.
-- Beifahrer-Kino bekommt **keinen** Zugang zu Home Assistant: kein Token, kein Passwort, keine Liste deiner Geräte. Es sieht nur die Geräte, die du hier unter „Konfigurieren“ ankreuzt.
+- Beifahrer-Kino bekommt **keinen** Zugang zu Home Assistant: kein Token, kein Passwort, keine Liste deiner Geräte. Es sieht nur die Geräte, die du hier unter „Konfigurieren“ auswählst (per Label oder einzeln).
 - Ausgeführt wird nur eine feste, kurze Liste von Aktionen (an/aus, auf/zu/stopp, abschließen, Knopf drücken, Szene/Skript starten) und nur für die angekreuzten Geräte. Diese Prüfung passiert hier in Home Assistant, nicht auf dem Server.
 - Höchstens 30 Befehle pro Minute.
 - Gekoppelt wird nur, wenn du es mit deinem angemeldeten Handy oder im Auto bestätigst.
@@ -29,4 +29,4 @@ Am einfachsten mit dem Knopf oben. Oder von Hand:
 1. Einstellungen → Geräte & Dienste → **Integration hinzufügen** → „Beifahrer-Kino“.
 2. Den angezeigten QR-Code mit dem Handy scannen (dort bei Beifahrer-Kino angemeldet) und **„Ja, verbinden“** tippen.
 3. In Home Assistant auf **Absenden**.
-4. Bei der Integration auf **Konfigurieren** und die Geräte ankreuzen, die das Auto schalten darf.
+4. Bei der Integration auf **Konfigurieren**: ein oder mehrere **Labels** wählen (z. B. ein Label „Auto“, das du an Tor und Lichter hängst) und/oder einzelne Geräte ankreuzen. Neue Geräte mit dem Label erscheinen automatisch im Auto.

@@ -18,7 +18,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import ACTIONS, CONF_ENTITIES, CONF_KEY, CONF_SERVER, DEFAULT_SERVER, DOMAIN
+from .const import ACTIONS, CONF_ENTITIES, CONF_KEY, CONF_LABELS, CONF_SERVER, DEFAULT_SERVER, DOMAIN
 
 TIMEOUT = aiohttp.ClientTimeout(total=20)
 
@@ -90,13 +90,20 @@ class BeifahrerKinoConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class BeifahrerKinoOptionsFlow(OptionsFlow):
-    """Tick the devices the car may switch. Nothing else is visible to it."""
+    """Choose labels and/or single devices the car may switch. Nothing else is visible to it."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data={CONF_ENTITIES: user_input.get(CONF_ENTITIES, [])})
+            return self.async_create_entry(data={
+                CONF_LABELS: user_input.get(CONF_LABELS, []),
+                CONF_ENTITIES: user_input.get(CONF_ENTITIES, []),
+            })
         schema = vol.Schema(
             {
+                vol.Optional(
+                    CONF_LABELS,
+                    default=self.config_entry.options.get(CONF_LABELS, []),
+                ): selector.LabelSelector(selector.LabelSelectorConfig(multiple=True)),
                 vol.Optional(
                     CONF_ENTITIES,
                     default=self.config_entry.options.get(CONF_ENTITIES, []),

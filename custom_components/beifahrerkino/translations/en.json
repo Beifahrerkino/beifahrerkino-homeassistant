@@ -20,9 +20,10 @@
     "step": {
       "init": {
         "title": "Devices for the car",
-        "description": "The car only sees and switches what is ticked here. Gates, garages and locks need two taps in the car.",
+        "description": "The car only sees and switches what is chosen here: every device with one of the labels (e.g. a label „Car“ on the gate and lights) plus single ticked devices. New devices with the label appear automatically. Gates, garages and locks need two taps in the car.",
         "data": {
-          "entities": "Shared devices"
+          "labels": "Labels",
+          "entities": "Single devices"
         }
       }
     }

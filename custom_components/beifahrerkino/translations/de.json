@@ -20,9 +20,10 @@
     "step": {
       "init": {
         "title": "Geräte fürs Auto",
-        "description": "Nur was hier angekreuzt ist, sieht und schaltet das Auto. Tore, Garagen und Schlösser brauchen im Auto zwei Tipps.",
+        "description": "Das Auto sieht und schaltet nur, was hier ausgewählt ist: alle Geräte mit einem der Labels (z. B. ein Label „Auto“ an Tor und Lichtern) und zusätzlich einzeln angekreuzte Geräte. Neue Geräte mit dem Label erscheinen automatisch. Tore, Garagen und Schlösser brauchen im Auto zwei Tipps.",
         "data": {
-          "entities": "Freigegebene Geräte"
+          "labels": "Labels",
+          "entities": "Einzelne Geräte"
         }
       }
     }
