@@ -18,7 +18,20 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import ACTIONS, CONF_ENTITIES, CONF_KEY, CONF_LABELS, CONF_SERVER, DEFAULT_SERVER, DOMAIN
+from .const import (
+    ACTIONS,
+    CONF_ENTITIES,
+    CONF_GUARD,
+    CONF_KEY,
+    CONF_LABELS,
+    CONF_LOGBOOK,
+    CONF_RADIUS,
+    CONF_SERVER,
+    CONF_TRACKER,
+    DEFAULT_RADIUS,
+    DEFAULT_SERVER,
+    DOMAIN,
+)
 
 TIMEOUT = aiohttp.ClientTimeout(total=20)
 
@@ -90,26 +103,36 @@ class BeifahrerKinoConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class BeifahrerKinoOptionsFlow(OptionsFlow):
-    """Choose labels and/or single devices the car may switch. Nothing else is visible to it."""
+    """Labels and/or single devices the car may see, the car for "near home", safety and log."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data={
+            data = {
                 CONF_LABELS: user_input.get(CONF_LABELS, []),
                 CONF_ENTITIES: user_input.get(CONF_ENTITIES, []),
-            })
+                CONF_RADIUS: int(user_input.get(CONF_RADIUS, DEFAULT_RADIUS)),
+                CONF_GUARD: bool(user_input.get(CONF_GUARD, False)),
+                CONF_LOGBOOK: bool(user_input.get(CONF_LOGBOOK, True)),
+            }
+            if user_input.get(CONF_TRACKER):
+                data[CONF_TRACKER] = user_input[CONF_TRACKER]
+            return self.async_create_entry(data=data)
+        o = self.config_entry.options
+        tracker = vol.Optional(CONF_TRACKER, description={"suggested_value": o.get(CONF_TRACKER)})
         schema = vol.Schema(
             {
-                vol.Optional(
-                    CONF_LABELS,
-                    default=self.config_entry.options.get(CONF_LABELS, []),
-                ): selector.LabelSelector(selector.LabelSelectorConfig(multiple=True)),
-                vol.Optional(
-                    CONF_ENTITIES,
-                    default=self.config_entry.options.get(CONF_ENTITIES, []),
-                ): selector.EntitySelector(
+                vol.Optional(CONF_LABELS, default=o.get(CONF_LABELS, [])): selector.LabelSelector(
+                    selector.LabelSelectorConfig(multiple=True)
+                ),
+                vol.Optional(CONF_ENTITIES, default=o.get(CONF_ENTITIES, [])): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain=list(ACTIONS), multiple=True)
                 ),
+                tracker: selector.EntitySelector(selector.EntitySelectorConfig(domain=["device_tracker", "person"])),
+                vol.Optional(CONF_RADIUS, default=o.get(CONF_RADIUS, DEFAULT_RADIUS)): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=50, max=5000, step=50, unit_of_measurement="m", mode=selector.NumberSelectorMode.BOX)
+                ),
+                vol.Optional(CONF_GUARD, default=o.get(CONF_GUARD, False)): selector.BooleanSelector(),
+                vol.Optional(CONF_LOGBOOK, default=o.get(CONF_LOGBOOK, True)): selector.BooleanSelector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

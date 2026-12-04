@@ -19,11 +19,15 @@
   "options": {
     "step": {
       "init": {
-        "title": "Geräte fürs Auto",
-        "description": "Das Auto sieht und schaltet nur, was hier ausgewählt ist: alle Geräte mit einem der Labels (z. B. ein Label „Auto“ an Tor und Lichtern) und zusätzlich einzeln angekreuzte Geräte. Neue Geräte mit dem Label erscheinen automatisch. Tore, Garagen und Schlösser brauchen im Auto zwei Tipps.",
+        "title": "Beifahrer-Kino",
+        "description": "Das Auto sieht nur, was hier ausgewählt ist: alle Geräte mit einem der Labels (z. B. „Auto“) und einzeln angekreuzte. Schaltbar: Schalter, Licht (dimmen), Lüfter, Rollos/Tore, Heizung/Klima, Schlösser, Knöpfe, Szenen, Skripte. Nur angezeigt: Sensoren. Kameras: Standbild.\n\nMit einem Auto oder einer Person für „In der Nähe“ fragt das Auto beim Heimkommen „Tor öffnen?“. Optional gehen Tore, Garagen und Schlösser dann nur in der Nähe von zu Hause.",
         "data": {
           "labels": "Labels",
-          "entities": "Einzelne Geräte"
+          "entities": "Einzelne Geräte",
+          "tracker": "Auto oder Person (für „In der Nähe“)",
+          "radius": "In der Nähe = innerhalb von",
+          "guard": "Tore, Garagen, Schlösser nur in der Nähe von zu Hause",
+          "logbook": "Jede Aktion im Logbuch vermerken"
         }
       }
     }

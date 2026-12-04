@@ -1,14 +1,15 @@
 """Beifahrer-Kino: switch chosen Home Assistant devices from the car.
 
 Home Assistant dials out to the Beifahrer-Kino server (WebSocket, own key), so
-nothing at home has to be reachable from the internet. Only the devices ticked
-in the options are shown to the car, and only a short list of actions per kind
-of device is carried out (const.ACTIONS).
+nothing at home has to be reachable from the internet. Only the devices chosen in
+the options (labels or single devices) are shown to the car, and only the actions
+of const.ACTIONS are carried out – checked here, whatever the server asks.
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import time
@@ -21,11 +22,27 @@ from homeassistant.core import Event, EventStateChangedData, HomeAssistant, Stat
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.util.location import distance
 
-from .const import ACTIONS, CONF_ENTITIES, CONF_KEY, CONF_LABELS, CONF_SERVER
+from .const import (
+    ACTIONS,
+    CONF_ENTITIES,
+    CONF_GUARD,
+    CONF_KEY,
+    CONF_LABELS,
+    CONF_LOGBOOK,
+    CONF_RADIUS,
+    CONF_SERVER,
+    CONF_TRACKER,
+    DEFAULT_RADIUS,
+    LABELS_DE,
+    RISKY_COVER_CLASSES,
+    SAFE_ACTIONS,
+)
 
 _LOGGER = logging.getLogger(__name__)
-VERSION = "0.2.0"
+VERSION = "0.3.0"
+MAX_IMAGE = 900 * 1024
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -48,6 +65,14 @@ async def _options_changed(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await entry.runtime_data.refresh()
 
 
+def _num(value: Any) -> float | None:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(v, 1)
+
+
 class Link:
     """The connection to the Beifahrer-Kino server."""
 
@@ -57,15 +82,22 @@ class Link:
         self.ws: aiohttp.ClientWebSocketResponse | None = None
         self._stopped = False
         self._unsub = None
+        self._unsub_tracker = None
         self._calls: list[float] = []
         self._sent: list[str] = []
         self._later = None
+        self._near: dict[str, Any] | None = None
+
+    # ---------- what the car may see ----------
+    @property
+    def opts(self) -> dict[str, Any]:
+        return dict(self.entry.options)
 
     @property
     def allowed(self) -> list[str]:
         """The ticked entities plus every entity that carries (or whose device carries) a chosen label."""
-        ids = set(self.entry.options.get(CONF_ENTITIES, []))
-        labels = set(self.entry.options.get(CONF_LABELS, []))
+        ids = set(self.opts.get(CONF_ENTITIES, []))
+        labels = set(self.opts.get(CONF_LABELS, []))
         if labels:
             ents = er.async_get(self.hass)
             devs = dr.async_get(self.hass)
@@ -82,6 +114,7 @@ class Link:
         """Registry edits come in bursts: look once, a second later."""
         if self._later:
             self._later()
+
         async def _check(_now: Any) -> None:
             self._later = None
             if self.allowed != self._sent:
@@ -100,6 +133,34 @@ class Link:
         area = ar.async_get(self.hass).async_get_area(area_id) if area_id else None
         return area.name if area else None
 
+    def _attrs(self, st: State) -> dict[str, Any]:
+        """Only a few numbers travel to the car – never the full attributes."""
+        a = st.attributes
+        domain = st.domain
+        out: dict[str, Any] = {}
+        if domain == "light":
+            modes = a.get("supported_color_modes") or []
+            if any(m != "onoff" for m in modes):
+                b = a.get("brightness")
+                out["brightness_pct"] = round(b / 255 * 100) if isinstance(b, (int, float)) else 0
+        elif domain == "cover":
+            if a.get("current_position") is not None:
+                out["position"] = _num(a.get("current_position"))
+        elif domain == "fan":
+            if a.get("percentage") is not None:
+                out["percentage"] = _num(a.get("percentage"))
+        elif domain == "climate":
+            for k in ("temperature", "current_temperature", "min_temp", "max_temp"):
+                if a.get(k) is not None:
+                    out[k] = _num(a.get(k))
+            if a.get("target_temp_step") is not None:
+                out["step"] = _num(a.get("target_temp_step"))
+        elif domain == "sensor":
+            unit = a.get("unit_of_measurement")
+            if isinstance(unit, str):
+                out["unit"] = unit[:12]
+        return {k: v for k, v in out.items() if v is not None}
+
     def _describe(self, entity_id: str) -> dict[str, Any]:
         st: State | None = self.hass.states.get(entity_id)
         return {
@@ -107,8 +168,8 @@ class Link:
             "name": st.name if st else entity_id,
             "state": st.state if st else "unavailable",
             "dc": st.attributes.get("device_class") if st else None,
-            "icon": st.attributes.get("icon") if st else None,
             "area": self._area(entity_id),
+            "attr": self._attrs(st) if st else {},
         }
 
     async def _send(self, msg: dict[str, Any]) -> None:
@@ -121,6 +182,12 @@ class Link:
             self._unsub = None
         if self.allowed:
             self._unsub = async_track_state_change_event(self.hass, self.allowed, self._changed)
+        if self._unsub_tracker:
+            self._unsub_tracker()
+            self._unsub_tracker = None
+        tracker = self.opts.get(CONF_TRACKER)
+        if tracker:
+            self._unsub_tracker = async_track_state_change_event(self.hass, [tracker, "zone.home"], self._tracker_changed)
 
     @callback
     def _changed(self, event: Event[EventStateChangedData]) -> None:
@@ -129,42 +196,144 @@ class Link:
             return
         self.entry.async_create_background_task(
             self.hass,
-            self._send({"t": "state", "id": new.entity_id, "state": new.state, "name": new.name}),
+            self._send({"t": "state", "id": new.entity_id, "state": new.state, "name": new.name, "attr": self._attrs(new)}),
             "beifahrerkino_state",
         )
 
+    # ---------- near home ----------
+    def _near_now(self) -> dict[str, Any] | None:
+        """Whether the chosen car/person is near home. Only this travels – never a position."""
+        tracker = self.opts.get(CONF_TRACKER)
+        if not tracker:
+            return None
+        st = self.hass.states.get(tracker)
+        home = self.hass.states.get("zone.home")
+        radius = float(self.opts.get(CONF_RADIUS, DEFAULT_RADIUS))
+        dist: float | None = None
+        if st and home:
+            lat, lon = st.attributes.get("latitude"), st.attributes.get("longitude")
+            hlat, hlon = home.attributes.get("latitude"), home.attributes.get("longitude")
+            if None not in (lat, lon, hlat, hlon):
+                dist = distance(lat, lon, hlat, hlon)
+        near = bool(st and (st.state == "home" or (dist is not None and dist <= radius)))
+        return {"near": near, "dist": round(dist / 100) * 100 if dist is not None else None, "guard": bool(self.opts.get(CONF_GUARD))}
+
+    @callback
+    def _tracker_changed(self, _event: Event[EventStateChangedData]) -> None:
+        near = self._near_now()
+        if near != self._near:
+            self._near = near
+            self.entry.async_create_background_task(self.hass, self._send({"t": "near", **(near or {"near": False})}), "beifahrerkino_near")
+
     async def refresh(self) -> None:
-        """The ticked devices changed: tell the server, watch the new ones."""
+        """The chosen devices changed: tell the server, watch the new ones."""
         self._watch()
         self._sent = self.allowed
         await self._send({"t": "entities", "entities": [self._describe(e) for e in self._sent]})
+        self._near = self._near_now()
+        await self._send({"t": "near", **(self._near or {"near": False, "guard": False})})
+
+    # ---------- what the car asks ----------
+    def _risky(self, entity_id: str, action: str) -> bool:
+        domain = entity_id.split(".")[0]
+        if action in SAFE_ACTIONS:
+            return False
+        if domain == "lock":
+            return True
+        st = self.hass.states.get(entity_id)
+        return domain == "cover" and bool(st) and st.attributes.get("device_class") in RISKY_COVER_CLASSES
+
+    def _check(self, entity_id: str, action: str, data: Any) -> tuple[dict[str, Any] | None, str | None]:
+        domain = entity_id.split(".")[0]
+        if entity_id not in self.allowed or action not in ACTIONS.get(domain, {}):
+            return None, "In Home Assistant nicht freigegeben"
+        spec = ACTIONS[domain][action] or {}
+        out: dict[str, Any] = {}
+        for key, (lo, hi) in spec.items():
+            if not isinstance(data, dict) or key not in data:
+                continue
+            value = data[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
+                return None, "Wert außerhalb des Bereichs"
+            out[key] = value
+        if domain == "climate" and "temperature" in out:
+            st = self.hass.states.get(entity_id)
+            lo = _num(st.attributes.get("min_temp")) if st else None
+            hi = _num(st.attributes.get("max_temp")) if st else None
+            out["temperature"] = min(hi if hi is not None else 35, max(lo if lo is not None else 5, out["temperature"]))
+        if spec and not out and action != "turn_on":
+            return None, "Wert fehlt"
+        if self.opts.get(CONF_GUARD) and self._risky(entity_id, action):
+            near = self._near_now()
+            if near is not None and not near["near"]:
+                return None, "Nur in der Nähe von zu Hause erlaubt"
+        return out, None
+
+    def _brake(self) -> bool:
+        """A brake in case the server ever went wrong: at most 30 actions a minute."""
+        now = time.monotonic()
+        self._calls = [t for t in self._calls if now - t < 60]
+        if len(self._calls) >= 30:
+            return True
+        self._calls.append(now)
+        return False
 
     async def _call(self, msg: dict[str, Any]) -> None:
         rid = msg.get("rid") if isinstance(msg.get("rid"), int) else None
         entity_id = msg.get("id") if isinstance(msg.get("id"), str) else ""
         action = msg.get("action") if isinstance(msg.get("action"), str) else ""
-        domain = entity_id.split(".")[0]
-        # a brake in case the server ever went wrong: at most 30 actions a minute
-        now = time.monotonic()
-        self._calls = [t for t in self._calls if now - t < 60]
-        if len(self._calls) >= 30:
+        if self._brake():
             await self._send({"t": "result", "rid": rid, "ok": False, "error": "Zu viele Befehle – kurz warten"})
             return
-        self._calls.append(now)
-        # only the ticked devices, only the actions of const.ACTIONS, only the device itself as target
-        if entity_id not in self.allowed or action not in ACTIONS.get(domain, set()):
-            _LOGGER.warning("Beifahrer-Kino: abgelehnt %s %s", action, entity_id)
-            await self._send({"t": "result", "rid": rid, "ok": False, "error": "In Home Assistant nicht freigegeben"})
+        data, err = self._check(entity_id, action, msg.get("data"))
+        if err is not None:
+            _LOGGER.warning("Beifahrer-Kino: abgelehnt %s %s (%s)", action, entity_id, err)
+            await self._send({"t": "result", "rid": rid, "ok": False, "error": err})
             return
+        domain = entity_id.split(".")[0]
         try:
-            await self.hass.services.async_call(domain, action, {"entity_id": entity_id}, blocking=True)
-        except Exception as err:  # noqa: BLE001 – the car gets a message instead
-            _LOGGER.warning("Beifahrer-Kino: %s %s fehlgeschlagen: %s", action, entity_id, err)
-            await self._send({"t": "result", "rid": rid, "ok": False, "error": str(err)[:200]})
+            await self.hass.services.async_call(domain, action, {"entity_id": entity_id, **(data or {})}, blocking=True)
+        except Exception as e:  # noqa: BLE001 – the car gets a message instead
+            _LOGGER.warning("Beifahrer-Kino: %s %s fehlgeschlagen: %s", action, entity_id, e)
+            await self._send({"t": "result", "rid": rid, "ok": False, "error": str(e)[:200]})
             return
         _LOGGER.info("Beifahrer-Kino: %s %s", action, entity_id)
+        if self.opts.get(CONF_LOGBOOK, True) and self.hass.services.has_service("logbook", "log"):
+            st = self.hass.states.get(entity_id)
+            try:
+                await self.hass.services.async_call("logbook", "log", {
+                    "name": st.name if st else entity_id,
+                    "message": f"{LABELS_DE.get(action, action)} über Beifahrer-Kino",
+                    "entity_id": entity_id,
+                    "domain": "beifahrerkino",
+                })
+            except Exception:  # noqa: BLE001 – the log is a bonus
+                pass
         await self._send({"t": "result", "rid": rid, "ok": True})
 
+    async def _snap(self, msg: dict[str, Any]) -> None:
+        rid = msg.get("rid") if isinstance(msg.get("rid"), int) else None
+        entity_id = msg.get("id") if isinstance(msg.get("id"), str) else ""
+        if entity_id not in self.allowed or not entity_id.startswith("camera.") or self._brake():
+            await self._send({"t": "snap", "rid": rid, "ok": False, "error": "Diese Kamera ist nicht freigegeben"})
+            return
+        from homeassistant.components.camera import async_get_image  # only when a camera is used
+
+        try:
+            image = await async_get_image(self.hass, entity_id, width=960)
+            content = image.content
+            if len(content) > MAX_IMAGE:
+                image = await async_get_image(self.hass, entity_id, width=480)
+                content = image.content
+        except Exception as e:  # noqa: BLE001
+            await self._send({"t": "snap", "rid": rid, "ok": False, "error": str(e)[:200]})
+            return
+        if len(content) > MAX_IMAGE:
+            await self._send({"t": "snap", "rid": rid, "ok": False, "error": "Bild zu groß"})
+            return
+        await self._send({"t": "snap", "rid": rid, "ok": True, "type": image.content_type, "data": base64.b64encode(content).decode()})
+
+    # ---------- the connection ----------
     async def run(self) -> None:
         session = async_get_clientsession(self.hass)
         server = self.entry.data[CONF_SERVER]
@@ -189,6 +358,8 @@ class Link:
                         "name": self.hass.config.location_name,
                         "entities": [self._describe(e) for e in self._sent],
                     })
+                    self._near = self._near_now()
+                    await self._send({"t": "near", **(self._near or {"near": False, "guard": False})})
                     _LOGGER.info("Beifahrer-Kino: verbunden")
                     async for msg in ws:
                         if msg.type != aiohttp.WSMsgType.TEXT:
@@ -197,8 +368,12 @@ class Link:
                             data = json.loads(msg.data)
                         except ValueError:
                             continue
-                        if isinstance(data, dict) and data.get("t") == "call":
+                        if not isinstance(data, dict):
+                            continue
+                        if data.get("t") == "call":
                             self.entry.async_create_background_task(self.hass, self._call(data), "beifahrerkino_call")
+                        elif data.get("t") == "snap":
+                            self.entry.async_create_background_task(self.hass, self._snap(data), "beifahrerkino_snap")
             except aiohttp.WSServerHandshakeError as err:
                 if err.status == 403:
                     _LOGGER.error("Beifahrer-Kino: Schlüssel abgelehnt – bitte die Integration neu einrichten")
@@ -216,11 +391,9 @@ class Link:
 
     async def stop(self) -> None:
         self._stopped = True
-        if self._unsub:
-            self._unsub()
-            self._unsub = None
-        if self._later:
-            self._later()
-            self._later = None
+        for unsub in (self._unsub, self._unsub_tracker, self._later):
+            if unsub:
+                unsub()
+        self._unsub = self._unsub_tracker = self._later = None
         if self.ws and not self.ws.closed:
             await self.ws.close()

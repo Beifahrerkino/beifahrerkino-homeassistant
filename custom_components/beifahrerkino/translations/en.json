@@ -19,11 +19,15 @@
   "options": {
     "step": {
       "init": {
-        "title": "Devices for the car",
-        "description": "The car only sees and switches what is chosen here: every device with one of the labels (e.g. a label „Car“ on the gate and lights) plus single ticked devices. New devices with the label appear automatically. Gates, garages and locks need two taps in the car.",
+        "title": "Beifahrer-Kino",
+        "description": "The car only sees what is chosen here: every device with one of the labels (e.g. „Car“) plus single ticked devices. Switchable: switches, lights (dimming), fans, covers/gates, climate, locks, buttons, scenes, scripts. Shown only: sensors. Cameras: snapshot.\n\nWith a car or person chosen for „near home“, the car asks „Open gate?“ when you arrive. Optionally gates, garages and locks then only work near home.",
         "data": {
           "labels": "Labels",
-          "entities": "Single devices"
+          "entities": "Single devices",
+          "tracker": "Car or person (for „near home“)",
+          "radius": "Near home = within",
+          "guard": "Gates, garages, locks only near home",
+          "logbook": "Note every action in the logbook"
         }
       }
     }
